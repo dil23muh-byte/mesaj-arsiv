@@ -25,6 +25,7 @@ function saveMessage(msg) {
     ...msg,
     deleted: false,
     deletedAt: null,
+    ...(db.get(`messages.${msg.id}`).value()?.deleted && { deleted: true, deletedAt: Date.now() }),
   }).write();
 }
 
@@ -37,8 +38,27 @@ function markDeleted(messageId) {
   return db.get(`messages.${messageId}`).value();
 }
 
+function importHistory(chats, messages) {
+  const state = db.getState();
+  for (const c of chats) {
+    const name = c.name || c.notify;
+    if (c.id && (name || !state.chats[c.id])) state.chats[c.id] = { jid: c.id, name: name || state.chats[c.id]?.name };
+  }
+  for (const m of messages) {
+    state.chats[m.chatJid] = state.chats[m.chatJid] || { jid: m.chatJid };
+    state.messages[m.id] = state.messages[m.id] || { ...m, deleted: false, deletedAt: null };
+  }
+  db.write();
+}
+
 function getChats() {
-  return Object.values(db.get('chats').value() || {});
+  const last = {};
+  for (const m of Object.values(db.get('messages').value()))
+    if (!last[m.chatJid] || m.timestamp > last[m.chatJid].timestamp) last[m.chatJid] = m;
+  return Object.values(db.get('chats').value())
+    .filter((c) => last[c.jid])
+    .map((c) => ({ ...c, last: last[c.jid] }))
+    .sort((a, b) => b.last.timestamp - a.last.timestamp);
 }
 
 function getMessagesForChat(jid) {
@@ -51,4 +71,4 @@ function getMessagesForChat(jid) {
 const getMessage = (id) => db.get(`messages.${id}`).value();
 const setMedia = (id, p) => db.set(`messages.${id}.mediaPath`, p).write();
 
-module.exports = { getMessage, setMedia, upsertChat, saveMessage, markDeleted, getChats, getMessagesForChat };
+module.exports = { importHistory, getMessage, setMedia, upsertChat, saveMessage, markDeleted, getChats, getMessagesForChat };

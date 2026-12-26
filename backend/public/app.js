@@ -1,119 +1,91 @@
-const screens = {
-  home: document.getElementById('home'),
-  chatList: document.getElementById('chatList'),
-  chatView: document.getElementById('chatView'),
-};
-function show(name) {
-  Object.values(screens).forEach((s) => s.classList.add('hidden'));
-  screens[name].classList.remove('hidden');
-}
-
-let currentChatJid = null;
-
-document.querySelectorAll('.app-tile').forEach((btn) => {
-  btn.addEventListener('click', () => {
-    if (btn.dataset.app === 'whatsapp') loadChats();
-  });
-});
-document.getElementById('backToHome').onclick = () => show('home');
-document.getElementById('backToList').onclick = () => show('chatList');
-
-async function loadChats() {
-  const res = await fetch('/api/chats');
-  const chats = await res.json();
-  const ul = document.getElementById('chats');
-  ul.innerHTML = '';
-  chats.forEach((c) => {
-    const li = document.createElement('li');
-    li.textContent = c.name || c.jid;
-    li.onclick = () => openChat(c.jid, c.name);
-    ul.appendChild(li);
-  });
-  show('chatList');
-}
-
-async function openChat(jid, name) {
-  currentChatJid = jid;
-  document.getElementById('chatTitle').textContent = name || jid;
-  const res = await fetch(`/api/chats/${encodeURIComponent(jid)}/messages`);
-  const msgs = await res.json();
-  renderMessages(msgs);
-  show('chatView');
-}
-
-function renderMessages(msgs) {
-  const ul = document.getElementById('messages');
-  ul.innerHTML = '';
-  msgs.forEach((m) => ul.appendChild(messageEl(m)));
-  ul.scrollTop = ul.scrollHeight;
-}
-
-function messageEl(m) {
-  const li = document.createElement('li');
-  li.className = 'bubble' + (m.fromMe ? ' me' : '') + (m.mediaPath ? ' has-media' : '');
-  li.dataset.id = m.id;
-
-  if (m.mediaPath && m.type === 'image') {
-    li.innerHTML += `<img src="${m.mediaPath}" />`;
-  } else if (m.mediaPath && m.type === 'video') {
-    li.innerHTML += `<video src="${m.mediaPath}" controls></video>`;
-  }
-  if (m.text) {
-    const p = document.createElement('div');
-    p.textContent = m.text;
-    li.appendChild(p);
-  }
-  const meta = document.createElement('div');
-  meta.className = 'meta';
-  meta.textContent = new Date(m.timestamp).toLocaleString('tr-TR');
-  li.appendChild(meta);
-
-  if (m.deleted) addTrashBadge(li, m.deletedAt);
-  return li;
-}
-
-function addTrashBadge(li, deletedAt) {
-  if (li.querySelector('.deleted-badge')) return;
-  const badge = document.createElement('span');
-  badge.className = 'deleted-badge';
-  badge.textContent = '🗑️';
-  badge.title = deletedAt ? `Silindi: ${new Date(deletedAt).toLocaleString('tr-TR')}` : 'Silindi';
-  li.appendChild(badge);
-}
-
-// Canli guncellemeler (yeni mesaj / silme bildirimi)
-const ws = new WebSocket(`ws://${location.host}`);
-ws.onmessage = (ev) => {
-  const data = JSON.parse(ev.data);
-  if (data.type === 'new' && data.message.chatJid === currentChatJid) {
-    document.getElementById('messages').appendChild(messageEl(data.message));
-  }
-  if (data.type === 'deleted' && data.message.chatJid === currentChatJid) {
-    const li = document.querySelector(`#messages li[data-id="${data.message.id}"]`);
-    if (li) addTrashBadge(li, data.message.deletedAt);
-  }
-};
-
 const $ = (id) => document.getElementById(id);
-$('pair').onclick = async () => {
-  const res = await fetch('/api/pair', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phone: $('phone').value }) });
-  const d = await res.json();
-  $('code').textContent = d.code || d.error;
-};
-async function poll() {
-  const s = await (await fetch('/api/status')).json();
-  $('status').textContent = (s.state === 'open' ? 'Bağlı' : 'Bağlanıyor / bağlı değil') + (s.error ? ' · ' + s.error : '');
-  $('phone').hidden = $('pair').hidden = $('code').hidden = s.registered || s.state === 'open';
+const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls || '', textContent: text || '' });
+const get = async (u) => (await fetch(u)).json();
+let screen = 'home', chat = null, status = {};
+
+document.querySelectorAll('.app img').forEach((img) => {
+  img.onerror = () => img.replaceWith(el('span', '', img.dataset.alt));
+  img.src = img.getAttribute('src');
+});
+
+function show(name, title) {
+  screen = name;
+  ['home', 'link', 'list', 'chat'].forEach((s) => ($(s).hidden = s !== name));
+  $('back').hidden = name === 'home';
+  $('title').textContent = title || 'indelibleID';
+  scrollTo(0, 0);
 }
-setInterval(poll, 3000); poll();
-$('notifBtn').onclick = async () => {
-  const list = await (await fetch('/api/notifications')).json();
-  currentChatJid = null;
-  $('chats').innerHTML = '';
-  list.forEach((n) => {
-    const li = document.createElement('li');
-    li.textContent = `${n.title}: ${n.text} (${new Date(n.time).toLocaleString('tr-TR')})`;
-    $('chats').appendChild(li);
-  });
-  show('chatList');
+window.goBack = () => {
+  if (screen === 'home') return false;
+  if (screen === 'chat') openList(); else show('home');
+  return true;
 };
+$('back').onclick = goBack;
+
+const label = (m) => m.text || { image: '📷 Fotoğraf', video: '🎥 Video', audio: '🎵 Ses', sticker: 'Çıkartma' }[m.type] || '';
+function row(title, sub, onclick) {
+  const r = el('div', 'row'), box = el('div');
+  box.append(el('b', '', title), el('small', '', sub));
+  r.append(el('i', '', [...title][0]), box);
+  r.onclick = onclick;
+  return r;
+}
+async function openList() {
+  chat = null;
+  const chats = await get('/api/chats');
+  show('list', 'WhatsApp');
+  $('list').replaceChildren(...chats.map((c) => {
+    const name = c.name || c.jid.split('@')[0];
+    return row(name, (c.last.deleted ? '🗑️ ' : '') + label(c.last), () => openChat(c.jid, name));
+  }));
+  if (!chats.length) $('list').append(el('p', 'hint', 'Sohbetler eşitleniyor, yeni mesajlar burada görünecek.'));
+}
+async function openChat(jid, name) {
+  chat = { jid, name, seen: '' };
+  show('chat', name);
+  await refreshChat(true);
+}
+async function refreshChat(first) {
+  const msgs = await get('/api/chats/' + encodeURIComponent(chat.jid) + '/messages');
+  const sig = JSON.stringify(msgs);
+  if (sig === chat.seen) return;
+  chat.seen = sig;
+  $('chat').replaceChildren(...msgs.slice(-200).map((m) => {
+    const b = el('div', 'msg' + (m.fromMe ? ' me' : ''));
+    const tag = { image: 'img', sticker: 'img', video: 'video', audio: 'audio' }[m.type];
+    if (m.mediaPath && tag) b.append(Object.assign(el(tag), { src: m.mediaPath, controls: true }));
+    b.append(el('span', '', m.mediaPath ? m.text : label(m)));
+    const time = new Date(m.timestamp).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
+    b.append(el('time', '', (m.deleted ? '🗑️ ' : '') + time));
+    return b;
+  }));
+  if (first) scrollTo(0, document.body.scrollHeight);
+}
+
+$('wa').onclick = () => (status.registered ? openList() : show('link', 'WhatsApp’ı bağla'));
+$('notif').onclick = async () => {
+  const list = await get('/api/notifications');
+  show('list', 'Bildirimler');
+  $('list').replaceChildren(...list.map((n) => row(n.title, n.text)));
+};
+async function link(mode) {
+  $('code').textContent = 'Bekle…';
+  const res = await fetch('/api/link', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mode, phone: $('phone').value }) });
+  const d = await res.json();
+  $('code').textContent = d.error || (d.code ? d.code.replace(/(.{4})/, '$1-') : '');
+  $('qr').dataset.on = mode === 'qr' ? '1' : '';
+}
+$('byCode').onclick = () => link('code');
+$('byQr').onclick = () => link('qr');
+
+async function poll() {
+  try {
+    status = await get('/api/status');
+    $('status').textContent = status.state === 'open' ? '● Bağlı' : '○ Bağlı değil' + (status.error ? ' · ' + status.error : '');
+    $('qr').hidden = !($('qr').dataset.on && status.qr);
+    if (status.qr) $('qr').src = status.qr;
+    if (screen === 'link' && status.state === 'open' && status.registered) await openList();
+    else if (screen === 'chat') await refreshChat();
+  } finally { setTimeout(poll, 2000); }
+}
+poll();

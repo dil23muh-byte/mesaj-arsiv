@@ -5,6 +5,8 @@ if (!globalThis.crypto) globalThis.crypto = require('crypto').webcrypto;
 const express = require('express'), { WebSocketServer } = require('ws'), pino = require('pino');
 let B; // Baileys ESM: import() ile yuklenir
 const store = require('./store');
+const QRCode = require('qrcode');
+let qrImage = '';
 const MEDIA = path.join(DATA, 'media');
 fs.mkdirSync(MEDIA, { recursive: true });
 
@@ -19,22 +21,23 @@ app.use((req, res, next) => {
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
 app.use('/media', express.static(MEDIA));
-app.get('/api/status', (q, r) => r.json({ state, registered: !!sock?.authState.creds.account, error: lastError }));
-app.post('/api/pair', async (q, r) => {
+app.get('/api/status', (q, r) => r.json({ state, registered: !!sock?.authState.creds.account, qr: qrImage, error: lastError }));
+app.post('/api/link', async (q, r) => {
   try {
-    let phone = String(q.body.phone).replace(/\D/g, '').replace(/^00/, '');
+    let phone = String(q.body.phone || '').replace(/\D/g, '').replace(/^00/, '');
     if (/^0?5\d{9}$/.test(phone)) phone = '90' + phone.replace(/^0/, '');
+    if (q.body.mode === 'code' && phone.length < 10) throw new Error('Numarayı ülke koduyla yaz');
     if (sock?.authState.creds.account) throw new Error('Zaten bağlı');
-    // her denemede temiz oturum: yarim kalan eslestirme yeni kodu bozar
-    const ready = new Promise((ok, fail) => { onReady = ok; setTimeout(() => fail(new Error('WhatsApp sunucusuna ulaşılamadı')), 20000); });
+    const ready = new Promise((ok, fail) => { onReady = ok; setTimeout(() => fail(new Error(lastError || 'WhatsApp sunucusuna ulaşılamadı')), 20000); });
     ready.catch(() => {});
     clearTimeout(timer);
     sock?.ev.removeAllListeners();
     sock?.end(undefined);
+    qrImage = '';
     fs.rmSync(AUTH, { recursive: true, force: true });
     await start();
     await ready;
-    r.json({ code: await sock.requestPairingCode(phone) });
+    r.json({ code: q.body.mode === 'code' ? await sock.requestPairingCode(phone) : null });
   } catch (e) { r.status(500).json({ error: e.message }); }
 });
 app.post('/api/reconnect', (q, r) => { if (state === 'closed') start(); r.end(); });
@@ -50,6 +53,18 @@ const server = app.listen(3000, '127.0.0.1', () => console.log('http://localhost
 const wss = new WebSocketServer({ server, verifyClient: ({ req }) => authed(req) });
 const broadcast = (e) => wss.clients.forEach((c) => c.readyState === 1 && c.send(JSON.stringify(e)));
 
+function parse(m) {
+  const content = B.normalizeMessageContent(m.message);
+  if (!content || content.protocolMessage) return null;
+  const type = ['image', 'video', 'audio', 'sticker'].find((t) => content[t + 'Message']) || 'text';
+  const text = content.conversation || content.extendedTextMessage?.text ||
+    content.imageMessage?.caption || content.videoMessage?.caption || '';
+  const jid = m.key.remoteJid;
+  if ((type === 'text' && !text) || !jid || jid === 'status@broadcast') return null;
+  return { id: m.key.id, chatJid: jid, fromMe: !!m.key.fromMe, sender: m.pushName || jid,
+    type, text, mediaPath: null, timestamp: Number(m.messageTimestamp) * 1000 };
+}
+
 async function onMessage(m) {
   const content = B.normalizeMessageContent(m.message);
   if (!content) return;
@@ -58,14 +73,10 @@ async function onMessage(m) {
     if (p.type === 0) { const u = store.markDeleted(p.key?.id); if (u) broadcast({ type: 'deleted', message: u }); }
     return;
   }
-  const type = ['image', 'video', 'audio', 'sticker'].find((t) => content[t + 'Message']) || 'text';
-  const text = content.conversation || content.extendedTextMessage?.text ||
-    content.imageMessage?.caption || content.videoMessage?.caption || '';
-  if (type === 'text' && !text) return;
-  const jid = m.key.remoteJid;
+  const saved = parse(m);
+  if (!saved) return;
+  const { type, chatJid: jid } = saved;
   store.upsertChat(jid, !m.key.fromMe && !jid.endsWith('@g.us') ? m.pushName : undefined);
-  const saved = { id: m.key.id, chatJid: jid, fromMe: !!m.key.fromMe, sender: m.pushName || jid,
-    type, text, mediaPath: null, timestamp: Number(m.messageTimestamp) * 1000 };
   store.saveMessage(saved); // once metin, sonra medya: silme arada gelirse kayit hazir olsun
   if (type !== 'text') {
     try {
@@ -88,7 +99,9 @@ async function start() {
     sock = (B.makeWASocket || B.default)({ auth, version, logger: pino({ level: 'silent' }), browser: B.Browsers.ubuntu('Chrome') });
     sock.ev.on('creds.update', saveCreds);
     sock.ev.on('connection.update', ({ connection, lastDisconnect, qr }) => {
+      if (qr) QRCode.toDataURL(qr, { margin: 2, width: 280 }).then((u) => (qrImage = u)).catch((e) => (lastError = e.message));
       if (qr && onReady) { onReady(); onReady = null; }
+      if (connection === 'open') qrImage = '';
       if (connection === 'open') { state = 'open'; lastError = ''; }
       if (connection === 'close') {
         state = 'closed';
@@ -99,9 +112,14 @@ async function start() {
         timer = setTimeout(start, code === B.DisconnectReason.restartRequired ? 0 : 3000);
       }
     });
+    sock.ev.on('messaging-history.set', ({ chats = [], contacts = [], messages = [] }) => {
+      store.importHistory([...contacts, ...chats], messages.flatMap((m) => parse(m) || []));
+    });
+    sock.ev.on('contacts.upsert', (list) => store.importHistory(list, []));
     sock.ev.on('messages.upsert', async ({ messages }) => {
       for (const m of messages) await onMessage(m).catch((e) => (lastError = e.message));
     });
-  } catch (e) { state = 'closed'; lastError = e.message; timer = setTimeout(start, 3000); }
+  } catch (e) { state = 'closed'; lastError = e.message; console.log(e.stack);
+    fs.appendFileSync(path.join(DATA, 'log.txt'), 'HATA: ' + e.stack + '\n'); timer = setTimeout(start, 3000); }
 }
 start();

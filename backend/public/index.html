@@ -1,54 +1,24 @@
 <!DOCTYPE html>
-<html lang="tr">
-<head>
-<meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>indelibleID</title>
-<link rel="stylesheet" href="style.css" />
-</head>
+<html lang="tr"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>indelibleID</title><link rel="stylesheet" href="style.css"></head>
 <body>
-
-  <!-- ANA EKRAN: platform secimi -->
-  <div id="home" class="screen">
-    <h1>indelibleID</h1>
-    <div id="setup"><p id="status">Başlatılıyor…</p><input id="phone" placeholder="905551112233" inputmode="numeric"><button id="pair">Kod al</button><h2 id="code"></h2></div>
-    <button id="notifBtn">Yakalanan bildirimler</button>
-    <div class="app-grid">
-      <button class="app-tile" data-app="whatsapp">
-        <span class="app-icon wa">W</span>
-        <span>WhatsApp</span>
-      </button>
-      <button class="app-tile disabled" data-app="instagram" disabled>
-        <span class="app-icon ig">IG</span>
-        <span>Instagram</span>
-        <small>yakında</small>
-      </button>
-      <button class="app-tile disabled" data-app="tiktok" disabled>
-        <span class="app-icon tt">TT</span>
-        <span>TikTok</span>
-        <small>yakında</small>
-      </button>
-    </div>
-  </div>
-
-  <!-- SOHBET LISTESI -->
-  <div id="chatList" class="screen hidden">
-    <div class="topbar">
-      <button id="backToHome">←</button>
-      <h2>Sohbetler</h2>
-    </div>
-    <ul id="chats"></ul>
-  </div>
-
-  <!-- TEK SOHBET -->
-  <div id="chatView" class="screen hidden">
-    <div class="topbar">
-      <button id="backToList">←</button>
-      <h2 id="chatTitle">Sohbet</h2>
-    </div>
-    <ul id="messages"></ul>
-  </div>
-
-  <script src="app.js"></script>
-</body>
-</html>
+<header><button id="back" hidden>←</button><h1 id="title">indelibleID</h1></header>
+<p id="status"></p>
+<section id="home">
+  <button class="app" id="wa"><img src="icons/whatsapp.png" data-alt="💬"><b>WhatsApp</b></button>
+  <button class="app" disabled><img src="icons/instagram.png" data-alt="🖼️"><b>Instagram</b><small>yakında</small></button>
+  <button class="app" disabled><img src="icons/tiktok.png" data-alt="▶️"><b>TikTok</b><small>yakında</small></button>
+  <button class="app" id="notif"><span>🔔</span><b>Bildirimler</b></button>
+</section>
+<section id="link" hidden>
+  <p>WhatsApp hesabını bağlı cihaz olarak ekle.</p>
+  <input id="phone" inputmode="numeric" placeholder="905551112233">
+  <button class="main" id="byCode">Eşleşme kodu al</button>
+  <button id="byQr">QR kod göster (başka ekran gerekir)</button>
+  <h2 id="code"></h2><img id="qr" hidden>
+  <p class="hint">WhatsApp → Bağlı cihazlar → Cihaz bağla → “Telefon numarasıyla bağla”</p>
+</section>
+<section id="list" hidden></section>
+<section id="chat" hidden></section>
+<script src="app.js"></script>
+</body></html>

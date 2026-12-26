@@ -22,6 +22,8 @@ jobs:
           unzip -q node.zip -d android/app/libnode
           cd backend
           npm install --omit=dev --ignore-scripts
+          npm install --prefix /tmp/babel @babel/core@7.24.7 @babel/plugin-transform-unicode-property-regex@7.24.7 @babel/plugin-transform-unicode-sets-regex@7.24.7
+          NODE_PATH=/tmp/babel/node_modules node ../tools/fixregex.js node_modules
           node -e "globalThis.crypto=require('crypto').webcrypto; import('@whiskeysockets/baileys').then(()=>console.log('Baileys OK')).catch(e=>{console.error(e);process.exit(1)})"
           zip -qr ../android/app/src/main/assets/backend.zip boot.js index.js store.js public node_modules
       - run: gradle assembleDebug

@@ -24,9 +24,14 @@ class MainActivity : AppCompatActivity() {
             override fun onReceivedError(v: WebView, r: android.webkit.WebResourceRequest, e: android.webkit.WebResourceError) {
                 if (!r.isForMainFrame) return
                 val log = java.io.File(filesDir, "data/log.txt")
-                val text = if (log.exists()) log.readText().takeLast(3000) else "Servis henuz baslamadi"
-                v.loadDataWithBaseURL(null, "<h3>Sunucu başlatılıyor…</h3><pre style='white-space:pre-wrap'>" +
-                    android.text.TextUtils.htmlEncode(text) + "</pre>", "text/html", "utf-8", null)
+                val all = if (log.exists()) log.readText() else ""
+                val err = if (all.contains("HATA")) "<pre style='white-space:pre-wrap;font-size:11px;text-align:left'>" +
+                    android.text.TextUtils.htmlEncode(all.takeLast(2000)) + "</pre>" else ""
+                v.loadDataWithBaseURL(null, "<meta name=viewport content='width=device-width'><style>" +
+                    "body{background:#060a1c;color:#e8ecff;font-family:sans-serif;text-align:center;padding:30vh 24px 0}" +
+                    "i{display:block;width:56px;height:56px;margin:0 auto 24px;border-radius:50%;border:5px solid #1c2450;" +
+                    "border-top-color:#22e6e0;animation:s 1s linear infinite}@keyframes s{to{transform:rotate(360deg)}}</style>" +
+                    "<i></i><h2>indelibleID</h2><p>Hazırlanıyor, ilk açılış biraz sürebilir…</p>" + err, "text/html", "utf-8", null)
                 v.postDelayed({ v.loadUrl(url) }, 3000)
             }
         }
@@ -39,5 +44,21 @@ class MainActivity : AppCompatActivity() {
         root.addView(button)
         root.addView(web, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
+        page = web
+        access = button
+    }
+
+    private var page: WebView? = null
+    private var access: Button? = null
+
+    override fun onResume() {
+        super.onResume()
+        val on = Settings.Secure.getString(contentResolver, "enabled_notification_listeners")?.contains(packageName) == true
+        access?.visibility = if (on) android.view.View.GONE else android.view.View.VISIBLE
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        page?.evaluateJavascript("window.goBack ? goBack() : false") { if (it != "true") finish() }
     }
 }
