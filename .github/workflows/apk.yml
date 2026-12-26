@@ -43,7 +43,6 @@ jobs:
         run: |
           gradle assembleDebug
           if [ -s "$ANDROID_KEYSTORE_PATH" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ] && [ -n "$ANDROID_KEY_ALIAS" ] && [ -n "$ANDROID_KEY_PASSWORD" ]; then gradle assembleRelease; fi
-        working-directory: android
       - uses: actions/upload-artifact@v4
         with:
           name: indelibleID-debug
