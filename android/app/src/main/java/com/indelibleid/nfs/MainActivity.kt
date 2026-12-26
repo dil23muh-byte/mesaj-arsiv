@@ -1,4 +1,4 @@
-package com.mesajarsiv.app
+package com.indelibleid.nfs
 
 import android.content.Intent
 import android.os.Build
@@ -19,6 +19,8 @@ class MainActivity : AppCompatActivity() {
 
         val web = WebView(this)
         web.settings.javaScriptEnabled = true
+        web.settings.domStorageEnabled = true
+        web.addJavascriptInterface(Bridge(), "Native")
         val url = "http://127.0.0.1:3000/?t=" + NodeService.token(this)
         web.webViewClient = object : WebViewClient() {
             override fun onReceivedError(v: WebView, r: android.webkit.WebResourceRequest, e: android.webkit.WebResourceError) {
@@ -46,6 +48,39 @@ class MainActivity : AppCompatActivity() {
         setContentView(root)
         page = web
         access = button
+    }
+
+    inner class Bridge {
+        @android.webkit.JavascriptInterface
+        fun version(): String = packageManager.getPackageInfo(packageName, 0).versionName ?: ""
+
+        @android.webkit.JavascriptInterface
+        fun copy(text: String) {
+            val cm = getSystemService(android.content.ClipboardManager::class.java)
+            cm.setPrimaryClip(android.content.ClipData.newPlainText("indelibleID", text))
+        }
+
+        @android.webkit.JavascriptInterface
+        fun save(rel: String, name: String): String {
+            if (Build.VERSION.SDK_INT >= 30 && !android.os.Environment.isExternalStorageManager()) {
+                startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, android.net.Uri.parse("package:$packageName")))
+                return "İzni açıp tekrar dene"
+            }
+            if (Build.VERSION.SDK_INT < 30 && checkSelfPermission("android.permission.WRITE_EXTERNAL_STORAGE") != 0) {
+                requestPermissions(arrayOf("android.permission.WRITE_EXTERNAL_STORAGE"), 2)
+                return "İzin verip tekrar dene"
+            }
+            return try {
+                val root = java.io.File(getExternalFilesDir(null), "media").canonicalFile
+                val from = java.io.File(root, rel).canonicalFile
+                require(from.path.startsWith(root.path + "/"))
+                val dir = java.io.File(android.os.Environment.getExternalStorageDirectory(), "indelibleID").apply { mkdirs() }
+                val to = java.io.File(dir, java.io.File(name).name)
+                from.copyTo(to, true)
+                android.media.MediaScannerConnection.scanFile(this@MainActivity, arrayOf(to.path), null, null)
+                "Kaydedildi: indelibleID/" + to.name
+            } catch (e: Exception) { "Kaydedilemedi" }
+        }
     }
 
     private var page: WebView? = null

@@ -1,4 +1,4 @@
-package com.mesajarsiv.app
+package com.indelibleid.nfs
 
 import android.app.*
 import android.content.Intent
@@ -40,7 +40,7 @@ class NodeService : Service() {
                     val code = File(filesDir, "backend")
                     unzip(code)
                     log.appendText("Dosyalar acildi, Node baslatiliyor\n")
-                    val result = startNode(arrayOf("node", File(code, "boot.js").path, data.path, token))
+                    val result = startNode(arrayOf("node", File(code, "boot.js").path, data.path, token, File(getExternalFilesDir(null), "media").apply { mkdirs() }.path))
                     log.appendText("Node kapandi, kod: $result\n")
                 } catch (e: Throwable) {
                     log.appendText("HATA: " + e.stackTraceToString())

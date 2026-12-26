@@ -12,7 +12,7 @@ function show(name, title) {
   screen = name;
   ['home', 'link', 'list', 'chat'].forEach((s) => ($(s).hidden = s !== name));
   $('back').hidden = name === 'home';
-  $('title').textContent = title || 'indelibleID';
+  if (title) $('title').textContent = title; else $('title').innerHTML = 'indelible<b>ID</b>';
   scrollTo(0, 0);
 }
 window.goBack = () => {
@@ -70,10 +70,10 @@ $('notif').onclick = async () => {
 };
 async function link(mode) {
   $('code').textContent = 'Bekle…';
-  const res = await fetch('/api/link', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mode, phone: $('phone').value }) });
+  const res = await fetch('/api/link', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mode, phone: (mode === 'code' && !$('phone').value.trim().startsWith('+') && !$('phone').value.trim().startsWith('00') ? window.dialCode + $('phone').value.replace(/^0+/, '') : $('phone').value) }) });
   const d = await res.json();
   $('code').textContent = d.error || (d.code ? d.code.replace(/(.{4})/, '$1-') : '');
-  $('qr').dataset.on = mode === 'qr' ? '1' : '';
+  $('qr').dataset.on = mode === 'qr' ? '1' : ''; $('qr').hidden = mode !== 'qr';
 }
 $('byCode').onclick = () => link('code');
 $('byQr').onclick = () => link('qr');
@@ -86,6 +86,6 @@ async function poll() {
     if (status.qr) $('qr').src = status.qr;
     if (screen === 'link' && status.state === 'open' && status.registered) await openList();
     else if (screen === 'chat') await refreshChat();
-  } finally { setTimeout(poll, 2000); }
+  } catch(e) { $('status').textContent='Bağlantı bekleniyor'; } finally { setTimeout(poll, 2000); }
 }
 poll();

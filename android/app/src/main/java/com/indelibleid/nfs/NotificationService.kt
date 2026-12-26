@@ -1,4 +1,4 @@
-package com.mesajarsiv.app
+package com.indelibleid.nfs
 
 import android.app.Notification
 import android.service.notification.NotificationListenerService

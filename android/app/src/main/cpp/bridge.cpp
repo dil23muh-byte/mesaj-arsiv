@@ -5,7 +5,7 @@
 #include "node.h"
 
 extern "C" JNIEXPORT jint JNICALL
-Java_com_mesajarsiv_app_NodeService_startNode(JNIEnv *env, jobject, jobjectArray args) {
+Java_com_indelibleid_nfs_NodeService_startNode(JNIEnv *env, jobject, jobjectArray args) {
     std::string buf;  // libuv argv icin bitisik bellek ister
     std::vector<size_t> offsets;
     for (int i = 0; i < env->GetArrayLength(args); i++) {

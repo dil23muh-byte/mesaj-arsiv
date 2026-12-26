@@ -1,24 +1,8 @@
-<!DOCTYPE html>
-<html lang="tr"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>indelibleID</title><link rel="stylesheet" href="style.css"></head>
-<body>
-<header><button id="back" hidden>←</button><h1 id="title">indelibleID</h1></header>
-<p id="status"></p>
-<section id="home">
-  <button class="app" id="wa"><img src="icons/whatsapp.png" data-alt="💬"><b>WhatsApp</b></button>
-  <button class="app" disabled><img src="icons/instagram.png" data-alt="🖼️"><b>Instagram</b><small>yakında</small></button>
-  <button class="app" disabled><img src="icons/tiktok.png" data-alt="▶️"><b>TikTok</b><small>yakında</small></button>
-  <button class="app" id="notif"><span>🔔</span><b>Bildirimler</b></button>
-</section>
-<section id="link" hidden>
-  <p>WhatsApp hesabını bağlı cihaz olarak ekle.</p>
-  <input id="phone" inputmode="numeric" placeholder="905551112233">
-  <button class="main" id="byCode">Eşleşme kodu al</button>
-  <button id="byQr">QR kod göster (başka ekran gerekir)</button>
-  <h2 id="code"></h2><img id="qr" hidden>
-  <p class="hint">WhatsApp → Bağlı cihazlar → Cihaz bağla → “Telefon numarasıyla bağla”</p>
-</section>
-<section id="list" hidden></section>
-<section id="chat" hidden></section>
-<script src="app.js"></script>
-</body></html>
+<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>indelibleID</title><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="planA.css"></head><body>
+<header><button id="back" hidden>←</button><h1 id="title">indelible<b>ID</b></h1></header><p id="status">Bağlantı kontrol ediliyor…</p>
+<section id="home"><div class="hero"><small>DİJİTAL MERKEZİN</small><h2>Her şey<br>elinin altında.</h2><p>Hesaplarına ve bildirimlerine tek bir yerden ulaş.</p><button id="chatsHome">Sohbetlere git ↗</button></div><h3>Platformlar</h3><button class="app" id="wa"><img src="icons/whatsapp.png" data-alt="💬"><span><b>WhatsApp</b><small>Bağlantıyı yönet</small></span><i>›</i></button><button class="app" disabled><img src="icons/instagram.png" data-alt="◎"><span><b>Instagram</b><small>Yakında</small></span><i>›</i></button><button class="app" disabled><img src="icons/tiktok.png" data-alt="♪"><span><b>TikTok</b><small>Yakında</small></span><i>›</i></button><h3>Hızlı erişim</h3><div class="quick"><button id="linkHome">＋ Hesap bağla</button><button id="notif">♧ Bildirimler</button></div><footer>indelibleID · 0.2.0</footer></section>
+<section id="link" hidden><p>WhatsApp hesabını bağlı cihaz olarak ekle.</p><div class="tabs"><button id="tabCode">Telefon numarası</button><button id="tabQr">QR kod</button></div><div id="phonePanel"><label>Telefon numaran</label><div class="phoneField"><button id="countryButton"><span id="flag">🇹🇷</span> <span id="dial">+90</span> ⌄</button><input id="phone" inputmode="numeric" placeholder="5xx xxx xx xx"></div><small id="countryName">Türkiye</small><button class="main" id="byCode">Eşleşme kodu al</button></div><div id="qrPanel" hidden><button id="byQr">Gerçek QR kod oluştur</button><img id="qr" hidden></div><h2 id="code"></h2><p class="hint">WhatsApp → Bağlı cihazlar → Cihaz bağla</p></section>
+<section id="list" hidden></section><section id="chat" hidden></section>
+<nav><button id="navHome">⌂<small>Ana sayfa</small></button><button id="navChats">▢<small>Sohbetler</small></button><button id="navNotif">♧<small>Bildirimler</small></button></nav>
+<dialog id="countryDialog"><div class="dialogHead"><b>Ülke seç</b><button id="closeCountry">×</button></div><input id="countrySearch" placeholder="Ülke adı veya kod ara"><div id="countryList"></div></dialog>
+<script src="app.js"></script><script src="design.js"></script><script src="planA.js"></script></body></html>
