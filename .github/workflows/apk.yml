@@ -22,7 +22,7 @@ jobs:
           unzip -q node.zip -d android/app/libnode
           cd backend
           npm install --omit=dev
-          zip -qr ../android/app/src/main/assets/backend.zip index.js store.js public node_modules
+          zip -qr ../android/app/src/main/assets/backend.zip boot.js index.js store.js public node_modules
       - run: gradle assembleDebug
         working-directory: android
       - uses: actions/upload-artifact@v4

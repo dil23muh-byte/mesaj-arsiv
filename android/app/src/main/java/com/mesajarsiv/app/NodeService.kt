@@ -33,10 +33,18 @@ class NodeService : Service() {
             started = true
             val token = token(this)
             Thread {
-                val code = File(filesDir, "backend")
-                unzip(code)
                 val data = File(filesDir, "data").apply { mkdirs() }
-                startNode(arrayOf("node", File(code, "index.js").path, data.path, token))
+                val log = File(data, "log.txt")
+                try {
+                    log.writeText("Dosyalar aciliyor...\n")
+                    val code = File(filesDir, "backend")
+                    unzip(code)
+                    log.appendText("Dosyalar acildi, Node baslatiliyor\n")
+                    val result = startNode(arrayOf("node", File(code, "boot.js").path, data.path, token))
+                    log.appendText("Node kapandi, kod: $result\n")
+                } catch (e: Throwable) {
+                    log.appendText("HATA: " + e.stackTraceToString())
+                }
             }.start()
             getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(
                 object : ConnectivityManager.NetworkCallback() {

@@ -22,7 +22,12 @@ class MainActivity : AppCompatActivity() {
         val url = "http://127.0.0.1:3000/?t=" + NodeService.token(this)
         web.webViewClient = object : WebViewClient() {
             override fun onReceivedError(v: WebView, r: android.webkit.WebResourceRequest, e: android.webkit.WebResourceError) {
-                if (r.isForMainFrame) v.postDelayed({ v.loadUrl(url) }, 1500)
+                if (!r.isForMainFrame) return
+                val log = java.io.File(filesDir, "data/log.txt")
+                val text = if (log.exists()) log.readText().takeLast(3000) else "Servis henuz baslamadi"
+                v.loadDataWithBaseURL(null, "<h3>Sunucu başlatılıyor…</h3><pre style='white-space:pre-wrap'>" +
+                    android.text.TextUtils.htmlEncode(text) + "</pre>", "text/html", "utf-8", null)
+                v.postDelayed({ v.loadUrl(url) }, 3000)
             }
         }
         web.loadUrl(url)
