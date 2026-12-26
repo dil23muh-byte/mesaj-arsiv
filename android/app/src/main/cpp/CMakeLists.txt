@@ -1,0 +1,8 @@
+cmake_minimum_required(VERSION 3.18)
+project(node_bridge)
+set(NODE_DIR ${CMAKE_SOURCE_DIR}/../../../libnode)
+add_library(node_bridge SHARED bridge.cpp)
+target_include_directories(node_bridge PRIVATE ${NODE_DIR}/include/node)
+add_library(libnode SHARED IMPORTED)
+set_target_properties(libnode PROPERTIES IMPORTED_LOCATION ${NODE_DIR}/bin/${ANDROID_ABI}/libnode.so)
+target_link_libraries(node_bridge libnode log)

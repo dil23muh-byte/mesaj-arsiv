@@ -1,0 +1,4 @@
+backend/auth/
+backend/db.json
+backend/media/
+node_modules/
