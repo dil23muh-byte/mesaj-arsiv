@@ -8,7 +8,8 @@ const store = require('./store');
 const MEDIA = path.join(DATA, 'media');
 fs.mkdirSync(MEDIA, { recursive: true });
 
-let sock, timer, state = 'connecting', lastError = '';
+let sock, timer, state = 'connecting', lastError = '', onReady = null;
+const AUTH = path.join(DATA, 'auth');
 const authed = (req) => !TOKEN || (req.headers.cookie || '').includes('t=' + TOKEN);
 const app = express();
 app.use((req, res, next) => {
@@ -18,10 +19,23 @@ app.use((req, res, next) => {
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
 app.use('/media', express.static(MEDIA));
-app.get('/api/status', (q, r) => r.json({ state, registered: !!sock?.authState.creds.registered, error: lastError }));
+app.get('/api/status', (q, r) => r.json({ state, registered: !!sock?.authState.creds.account, error: lastError }));
 app.post('/api/pair', async (q, r) => {
-  try { r.json({ code: await sock.requestPairingCode(String(q.body.phone).replace(/\D/g, '')) }); }
-  catch (e) { r.status(500).json({ error: e.message }); }
+  try {
+    let phone = String(q.body.phone).replace(/\D/g, '').replace(/^00/, '');
+    if (/^0?5\d{9}$/.test(phone)) phone = '90' + phone.replace(/^0/, '');
+    if (sock?.authState.creds.account) throw new Error('Zaten bağlı');
+    // her denemede temiz oturum: yarim kalan eslestirme yeni kodu bozar
+    const ready = new Promise((ok, fail) => { onReady = ok; setTimeout(() => fail(new Error('WhatsApp sunucusuna ulaşılamadı')), 20000); });
+    ready.catch(() => {});
+    clearTimeout(timer);
+    sock?.ev.removeAllListeners();
+    sock?.end(undefined);
+    fs.rmSync(AUTH, { recursive: true, force: true });
+    await start();
+    await ready;
+    r.json({ code: await sock.requestPairingCode(phone) });
+  } catch (e) { r.status(500).json({ error: e.message }); }
 });
 app.post('/api/reconnect', (q, r) => { if (state === 'closed') start(); r.end(); });
 app.get('/api/chats', (q, r) => r.json(store.getChats()));
@@ -68,16 +82,20 @@ async function start() {
   clearTimeout(timer);
   state = 'connecting';
   try {
-    const { state: auth, saveCreds } = await B.useMultiFileAuthState(path.join(DATA, 'auth'));
-    const { version } = await B.fetchLatestBaileysVersion();
+    const { state: auth, saveCreds } = await B.useMultiFileAuthState(AUTH);
+    const { version } = await (B.fetchLatestWaWebVersion || B.fetchLatestBaileysVersion)();
     sock = B.default({ auth, version, logger: pino({ level: 'silent' }), browser: B.Browsers.ubuntu('Chrome') });
     sock.ev.on('creds.update', saveCreds);
-    sock.ev.on('connection.update', ({ connection, lastDisconnect }) => {
+    sock.ev.on('connection.update', ({ connection, lastDisconnect, qr }) => {
+      if (qr && onReady) { onReady(); onReady = null; }
       if (connection === 'open') { state = 'open'; lastError = ''; }
       if (connection === 'close') {
         state = 'closed';
         lastError = lastDisconnect?.error?.message || '';
-        if (lastDisconnect?.error?.output?.statusCode !== B.DisconnectReason.loggedOut) timer = setTimeout(start, 3000);
+        const code = lastDisconnect?.error?.output?.statusCode;
+        if (code === B.DisconnectReason.loggedOut) fs.rmSync(AUTH, { recursive: true, force: true });
+        // 515: eslestirme sonrasi zorunlu yeniden baslatma, beklemeden baglan
+        timer = setTimeout(start, code === B.DisconnectReason.restartRequired ? 0 : 3000);
       }
     });
     sock.ev.on('messages.upsert', async ({ messages }) => {

@@ -28,7 +28,7 @@ class NodeService : Service() {
         if (Build.VERSION.SDK_INT >= 26) getSystemService(NotificationManager::class.java)
             .createNotificationChannel(NotificationChannel("node", "Arşiv servisi", NotificationManager.IMPORTANCE_LOW))
         val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, "node") else Notification.Builder(this)
-        startForeground(1, b.setContentTitle("Mesaj Arşiv çalışıyor").setSmallIcon(android.R.drawable.ic_popup_sync).build())
+        startForeground(1, b.setContentTitle("indelibleID çalışıyor").setSmallIcon(android.R.drawable.ic_popup_sync).build())
         if (!started) {
             started = true
             val token = token(this)

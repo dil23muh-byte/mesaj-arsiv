@@ -21,7 +21,7 @@ jobs:
           curl -fL -o node.zip https://github.com/nodejs-mobile/nodejs-mobile/releases/download/v18.20.4/nodejs-mobile-v18.20.4-android.zip
           unzip -q node.zip -d android/app/libnode
           cd backend
-          npm install --omit=dev
+          npm install --omit=dev --ignore-scripts
           zip -qr ../android/app/src/main/assets/backend.zip boot.js index.js store.js public node_modules
       - run: gradle assembleDebug
         working-directory: android
