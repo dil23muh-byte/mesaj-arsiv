@@ -22,6 +22,7 @@ jobs:
           unzip -q node.zip -d android/app/libnode
           cd backend
           npm install --omit=dev --ignore-scripts
+          node -e "globalThis.crypto=require('crypto').webcrypto; import('@whiskeysockets/baileys').then(()=>console.log('Baileys OK')).catch(e=>{console.error(e);process.exit(1)})"
           zip -qr ../android/app/src/main/assets/backend.zip boot.js index.js store.js public node_modules
       - run: gradle assembleDebug
         working-directory: android

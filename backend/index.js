@@ -3,7 +3,7 @@ const DATA = process.argv[2] || __dirname, TOKEN = process.argv[3] || '';
 process.env.DATA_DIR = DATA;
 if (!globalThis.crypto) globalThis.crypto = require('crypto').webcrypto;
 const express = require('express'), { WebSocketServer } = require('ws'), pino = require('pino');
-const B = require('@whiskeysockets/baileys');
+let B; // Baileys ESM: import() ile yuklenir
 const store = require('./store');
 const MEDIA = path.join(DATA, 'media');
 fs.mkdirSync(MEDIA, { recursive: true });
@@ -82,9 +82,10 @@ async function start() {
   clearTimeout(timer);
   state = 'connecting';
   try {
+    B = B || await import('@whiskeysockets/baileys');
     const { state: auth, saveCreds } = await B.useMultiFileAuthState(AUTH);
     const { version } = await (B.fetchLatestWaWebVersion || B.fetchLatestBaileysVersion)();
-    sock = B.default({ auth, version, logger: pino({ level: 'silent' }), browser: B.Browsers.ubuntu('Chrome') });
+    sock = (B.makeWASocket || B.default)({ auth, version, logger: pino({ level: 'silent' }), browser: B.Browsers.ubuntu('Chrome') });
     sock.ev.on('creds.update', saveCreds);
     sock.ev.on('connection.update', ({ connection, lastDisconnect, qr }) => {
       if (qr && onReady) { onReady(); onReady = null; }
