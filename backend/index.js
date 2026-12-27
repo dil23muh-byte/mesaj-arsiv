@@ -279,7 +279,7 @@ async function start() {
       auth, version,
       logger: pino({ level: 'silent' }),
       // YENI: view-once medya indirme icin Android companion kimligi
-      browser: B.Browsers?.android?.('14') || ['indelibleID', 'Chrome', '1.0']
+        browser: B.Browsers?.androidPhone?.('Chrome') || B.Browsers?.android?.('14') || ['indelibleID', 'Android', '14']
     });
     sock.ev.on('creds.update', saveCreds);
     sock.ev.on('connection.update', ({ connection, lastDisconnect, qr }) => {
