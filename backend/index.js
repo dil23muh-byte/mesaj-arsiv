@@ -56,8 +56,21 @@ app.get('/api/chats', (q, r) => {
   r.json(Object.values(last).sort((a, b) => b.timestamp - a.timestamp).map((m) => ({ jid: m.chatJid, name: title(m.chatJid), last: clean(m) })));
 });
 const list = (jid) => store.all().filter((m) => m.chatJid === jid).sort((a, b) => a.timestamp - b.timestamp).map(clean);
+const EXP = 24 * 3600e3;
 app.get('/api/chats/:jid/messages', (q, r) => r.json(list(q.params.jid)));
-app.get('/api/statuses', (q, r) => r.json(list('status@broadcast').reverse().map((m) => ({ ...m, sender: m.author ? title(m.author) : m.sender }))));
+app.get('/api/statuses', (q, r) => {
+  const items = list('status@broadcast').reverse().map((m) => ({
+    ...m, sender: m.author ? title(m.author) : m.sender,
+    expired: !m.deleted && Date.now() - m.timestamp > EXP,
+    viewers: (m.viewers || []).map((v) => title(v)),
+  }));
+  r.json(items);
+});
+app.post('/api/statuses/:id/download-all', async (q, r) => {
+  const items = store.all().filter((m) => m.chatJid === 'status@broadcast' && m.author === q.params.id);
+  for (const m of items) try { await fetchMedia(m); } catch {}
+  r.json({ count: items.length });
+});
 app.post('/api/fetch/:id', async (q, r) => {
   try { await fetchMedia(store.get(q.params.id)); r.json({}); } catch (e) { r.status(500).json({ error: 'İndirilemedi: ' + e.message }); }
 });
@@ -74,6 +87,61 @@ app.get('/api/avatar/:jid', async (q, r) => {
     } catch {}
   }
   fs.existsSync(file) ? r.sendFile(file) : r.sendStatus(404);
+});
+const PDFDocument = require('pdfkit');
+function escapeHtml(t) { return String(t).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c])); }
+app.get('/api/chats/:jid/export.html', (q, r) => {
+  const jid = decodeURIComponent(q.params.jid), name = title(jid);
+  const rows = list(jid).map((m) => {
+    const who = m.fromMe ? 'Ben' : (m.sender || name);
+    const img = m.mediaPath && m.type === 'image' ? `<br><img src="cid:${path.basename(m.mediaPath)}">` : '';
+    return `<div class="m ${m.fromMe ? 'me' : ''}"><b>${escapeHtml(who)}</b> <span class="t">${new Date(m.timestamp).toLocaleString('tr-TR')}</span>${m.deleted ? ' 🗑️' : ''}<div>${escapeHtml(m.text || m.fileName || '(' + m.type + ')')}${img}</div></div>`;
+  }).join('\n');
+  r.set('Content-Type', 'text/html; charset=utf-8').send(`<!doctype html><meta charset=utf-8><title>${escapeHtml(name)}</title>
+<style>body{font-family:sans-serif;background:#0b0f1f;color:#e8ecff;padding:16px}.m{max-width:80%;margin:6px 0;padding:8px 12px;border-radius:12px;background:#151d45}.m.me{margin-left:auto;background:#2a2f86}.t{opacity:.6;font-size:11px}img{max-width:100%;border-radius:8px;margin-top:6px}</style>
+<h2>${escapeHtml(name)}</h2>${rows}`);
+});
+app.get('/api/chats/:jid/export.pdf', (q, r) => {
+  const jid = decodeURIComponent(q.params.jid), name = title(jid);
+  const doc = new PDFDocument({ margin: 36 });
+  const chunks = [];
+  doc.on('data', (c) => chunks.push(c));
+  doc.on('end', () => r.set('Content-Type', 'application/pdf').send(Buffer.concat(chunks)));
+  doc.fontSize(16).text(name, { underline: true }).moveDown();
+  for (const m of list(jid)) {
+    const who = m.fromMe ? 'Ben' : (m.sender || name);
+    const when = new Date(m.timestamp).toLocaleString('tr-TR');
+    doc.fontSize(9).fillColor('#888').text(`${who} · ${when}${m.deleted ? ' · silindi' : ''}`);
+    doc.fontSize(11).fillColor('#000').text(m.text || m.fileName || `(${m.type})`).moveDown(0.5);
+  }
+  doc.end();
+});
+app.get('/api/search', (q, r) => {
+  const needle = String(q.query.q || '').toLocaleLowerCase('tr');
+  if (needle.length < 2) return r.json([]);
+  const hits = store.all().filter((m) => m.chatJid !== 'status@broadcast' && (m.text || '').toLocaleLowerCase('tr').includes(needle));
+  hits.sort((a, b) => b.timestamp - a.timestamp);
+  r.json(hits.slice(0, 100).map((m) => ({ ...clean(m), chatName: title(m.chatJid) })));
+});
+app.get('/api/storage', (q, r) => {
+  const files = fs.readdirSync(MEDIA, { withFileTypes: true }).filter((f) => f.isFile());
+  const size = files.reduce((t, f) => t + fs.statSync(path.join(MEDIA, f.name)).size, 0);
+  r.json({ bytes: size, files: files.length });
+});
+app.post('/api/storage/clear-old', (q, r) => {
+  const days = Number(q.body.days) || 30, cutoff = Date.now() - days * 86400e3;
+  let removed = 0;
+  for (const m of store.all()) if (m.mediaPath && m.timestamp < cutoff) {
+    fs.rmSync(path.join(MEDIA, path.basename(m.mediaPath)), { force: true });
+    m.mediaPath = null; removed++;
+  }
+  store.save();
+  r.json({ removed });
+});
+app.get('/api/chats/:jid/export', (q, r) => {
+  const jid = decodeURIComponent(q.params.jid);
+  const lines = list(jid).map((m) => `[${new Date(m.timestamp).toLocaleString('tr-TR')}] ${m.fromMe ? 'Ben' : (m.sender || title(jid))}: ${m.text || m.fileName || ('(' + m.type + ')')}${m.deleted ? ' [silindi]' : ''}`);
+  r.set('Content-Type', 'text/plain; charset=utf-8').send(lines.join('\n'));
 });
 app.get('/api/settings', (q, r) => r.json(settings));
 app.post('/api/settings', (q, r) => { settings = { auto: !!q.body.auto }; fs.writeFileSync(SET, JSON.stringify(settings)); r.json(settings); });
@@ -111,8 +179,10 @@ function parse(m) {
   const pn = m.key.remoteJidAlt || m.key.senderPn;
   if (!jid.endsWith('@g.us') && jid !== 'status@broadcast')
     store.chat(jid, { name: !m.key.fromMe && m.pushName, phone: pn?.endsWith('@s.whatsapp.net') && '+' + pn.split(/[@:]/)[0] });
+const ext = c.extendedTextMessage || {};
   const msg = { id: m.key.id, chatJid: jid, fromMe: !!m.key.fromMe, sender: m.pushName || '', author: m.key.participant || '',
-    type, text, fileName: c.documentMessage?.fileName || '', mediaPath: null, timestamp: Number(m.messageTimestamp) * 1000 };
+    type, text, fileName: c.documentMessage?.fileName || '', mediaPath: null, timestamp: Number(m.messageTimestamp) * 1000,
+    ...(jid === 'status@broadcast' && (ext.backgroundArgb || ext.font != null) && { bg: ext.backgroundArgb, font: ext.font }) };
   if (type !== 'text') msg.raw = Buffer.from(B.proto.WebMessageInfo.encode(m).finish()).toString('base64');
   return msg;
 }
@@ -168,7 +238,7 @@ async function start() {
     B = B || await import('@whiskeysockets/baileys');
     const { state: auth, saveCreds } = await B.useMultiFileAuthState(AUTH);
     const { version } = await (B.fetchLatestWaWebVersion || B.fetchLatestBaileysVersion)();
-    sock = (B.makeWASocket || B.default)({ auth, version, logger: pino({ level: 'silent' }), browser: B.Browsers.ubuntu('Chrome') });
+    sock = (B.makeWASocket || B.default)({ auth, version, logger: pino({ level: 'silent' }), browser: ['indelibleID', 'Chrome', '1.0'] });
     sock.ev.on('creds.update', saveCreds);
     sock.ev.on('connection.update', ({ connection, lastDisconnect, qr }) => {
       if (qr) QRCode.toDataURL(qr, { margin: 2, width: 280 }).then((u) => (qrImage = u)).catch((e) => (lastError = e.message));
@@ -187,6 +257,22 @@ async function start() {
     sock.ev.on('messaging-history.set', ({ chats = [], contacts = [], messages = [] }) => importHistory([...chats, ...contacts], messages));
     sock.ev.on('contacts.upsert', (l) => importHistory(l, []));
     sock.ev.on('contacts.update', (l) => importHistory(l, []));
+    sock.ev.on('group-participants.update', ({ id, participants, action }) => {
+      const verb = { add: 'katıldı', remove: 'çıkarıldı/ayrıldı', promote: 'yönetici yapıldı', demote: 'yöneticilikten alındı' }[action] || action;
+      const text = participants.map((p) => title(p)).join(', ') + ' ' + verb;
+      store.put({ id: 'sys-' + id + '-' + Date.now(), chatJid: id, fromMe: false, sender: '', author: '',
+        type: 'system', text, fileName: '', mediaPath: null, timestamp: Date.now() });
+    });
+    sock.ev.on('message-receipt.update', (updates) => {
+      for (const { key, receipt } of updates) {
+        if (key?.remoteJid !== 'status@broadcast' || receipt?.receiptTimestamp == null) continue;
+        const m = store.get(key.id);
+        if (!m) continue;
+        m.viewers = m.viewers || [];
+        if (!m.viewers.includes(receipt.userJid)) m.viewers.push(receipt.userJid);
+        store.save();
+      }
+    });
     sock.ev.on('messages.upsert', async ({ messages }) => {
       for (const m of messages) await onMessage(m).catch((e) => (lastError = e.message));
     });

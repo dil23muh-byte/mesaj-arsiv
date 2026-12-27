@@ -15,3 +15,20 @@ select{font:inherit;color:inherit;background:var(--panel);border:1px solid var(-
 [data-theme=light] header,[data-theme=light] nav,[data-theme=light] input,[data-theme=light] .msg{background:#fff}
 [data-theme=light] .msg.me{background:#dce0ff}
 [data-theme=light] .hero{background:#e4e8fa}[data-theme=light] .hero p{color:#46526e}
+
+.statusWrap{display:flex;flex-direction:column;gap:12px}
+.statusTabs{display:flex;gap:8px;position:sticky;top:60px;z-index:1;background:var(--bg)}
+.statusTabs button{flex:1;opacity:.6}
+.statusTabs button.on{opacity:1;border-color:var(--cyan)}
+.statusGroup{display:flex;flex-direction:column;gap:8px;padding:10px;border:1px solid var(--line);border-radius:16px}
+.statusHead{display:flex;align-items:center;gap:10px}
+.statusHead img,.statusHead span{width:32px;height:32px;border-radius:50%;object-fit:cover;display:flex;align-items:center;justify-content:center;background:var(--panel)}
+.statusHead b{flex:1}
+.dlAll{font-size:12px;padding:6px 10px}
+.msg.status{max-width:100%}
+.msg.status.expired{outline:1px dashed #e65a5a66}
+.statusFoot{display:flex;justify-content:space-between;align-items:center;margin-top:6px}
+.statusFoot time{color:var(--muted);font-size:11px}
+.viewers{font-size:11px;color:var(--muted);margin-top:4px}
+.daySys{align-self:center;background:var(--panel);color:var(--muted);padding:5px 12px;border-radius:10px;font-size:12px;margin:4px 0}
+#searchBox{width:100%;margin:0 0 10px;padding:10px 14px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:inherit}
