@@ -3,7 +3,7 @@ const DATA = process.argv[2] || __dirname, TOKEN = process.argv[3] || '';
 process.env.DATA_DIR = DATA;
 if (!globalThis.crypto) globalThis.crypto = require('crypto').webcrypto;
 const express = require('express'), { WebSocketServer } = require('ws'), pino = require('pino');
-let B; // Baileys ESM: import() ile yuklenir
+let B;
 const store = require('./store');
 const QRCode = require('qrcode');
 let qrImage = '';
@@ -158,7 +158,6 @@ const broadcast = (e) => wss.clients.forEach((c) => c.readyState === 1 && c.send
 const KINDS = ['image', 'video', 'audio', 'sticker', 'document'];
 const textOf = (c) => c?.conversation || c?.extendedTextMessage?.text || c?.imageMessage?.caption || c?.videoMessage?.caption || c?.documentMessage?.caption || '';
 
-// View-once wrapper tespiti (degismedi)
 function isViewOnce(message) {
   if (!message) return false;
   for (const key of ['viewOnceMessage','viewOnceMessageV2','viewOnceMessageV2Extension']) {
@@ -171,7 +170,6 @@ function isViewOnce(message) {
   return false;
 }
 
-// YENI: view-once wrapper'ini acip ic medyayi dondurur
 function unwrapViewOnce(message) {
   if (!message) return null;
   for (const key of ['viewOnceMessage','viewOnceMessageV2','viewOnceMessageV2Extension']) {
@@ -190,7 +188,6 @@ function parse(m) {
   let raw = m.message;
   let viewOnce = false;
 
-  // YENI: view-once ise wrapper'i ac, normal medya gibi isle
   if (isViewOnce(raw)) {
     const inner = unwrapViewOnce(raw);
     if (!inner) return null;
@@ -218,7 +215,6 @@ async function fetchMedia(msg) {
   if (!msg?.raw || msg.mediaPath) return;
   let m = B.proto.WebMessageInfo.decode(Buffer.from(msg.raw, 'base64'));
 
-  // YENI: view-once ise wrapper'i ac, downloadMediaMessage'a ic medyayi ver
   if (isViewOnce(m.message)) {
     const inner = unwrapViewOnce(m.message);
     if (inner) m = { ...m, message: inner };
@@ -236,7 +232,6 @@ async function fetchMedia(msg) {
 }
 
 async function onMessage(m) {
-  // YENI: view-once artik atlanmiyor, normal mesaj gibi isleniyor
   const p = B.normalizeMessageContent(m.message)?.protocolMessage;
   if (p) {
     const old = store.get(p.key?.id);
@@ -275,12 +270,27 @@ async function start() {
     B = B || await import('@whiskeysockets/baileys');
     const { state: auth, saveCreds } = await B.useMultiFileAuthState(AUTH);
     const { version } = await (B.fetchLatestWaWebVersion || B.fetchLatestBaileysVersion)();
-    sock = (B.makeWASocket || B.default)({
-      auth, version,
-      logger: pino({ level: 'silent' }),
-      // YENI: view-once medya indirme icin Android companion kimligi
-        browser: B.Browsers?.androidPhone?.('Chrome') || B.Browsers?.android?.('14') || ['indelibleID', 'Android', '14']
-    });
+
+   // Eşleştirme durumuna göre kimlik seçimi
+const getBrowserIdentity = (registered) => {
+  if (registered) {
+    // Eşleştirme tamamlandı: Android kimliği kullan (tek seferlik medya için)
+    return B.Browsers?.android?.('14') || ['indelibleID', 'Android', '14'];
+  }
+  // Eşleştirme aşaması: Chrome/Safari kimliği kullan (eşleştirme kodunun çalışması için)
+  return B.Browsers?.macOS?.('Safari') || ['indelibleID', 'Chrome', '1.0'];
+};
+
+sock = (B.makeWASocket || B.default)({
+  auth, version,
+  logger: pino({ level: 'silent' }),
+  browser: getBrowserIdentity(auth.creds.registered),
+  getMessage: async (key) => {
+    const m = store.get(key.id);
+    if (!m?.raw) return undefined;
+    return B.proto.WebMessageInfo.decode(Buffer.from(m.raw, 'base64')).message;
+  }
+});
     sock.ev.on('creds.update', saveCreds);
     sock.ev.on('connection.update', ({ connection, lastDisconnect, qr }) => {
       if (qr) QRCode.toDataURL(qr, { margin: 2, width: 280 }).then((u) => (qrImage = u)).catch((e) => (lastError = e.message));
@@ -317,7 +327,6 @@ async function start() {
     sock.ev.on('messages.upsert', async ({ messages }) => {
       for (const m of messages) await onMessage(m).catch((e) => (lastError = e.message));
     });
-    // YENI: bazi silme olaylari messages.update ile gelir
     sock.ev.on('messages.update', async (updates) => {
       for (const { key, update } of updates) {
         if (update?.protocolMessage?.type === 0 || update?.message === null) {
