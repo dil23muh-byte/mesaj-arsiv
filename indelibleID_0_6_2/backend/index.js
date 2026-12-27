@@ -158,7 +158,7 @@ const broadcast = (e) => wss.clients.forEach((c) => c.readyState === 1 && c.send
 const KINDS = ['image', 'video', 'audio', 'sticker', 'document'];
 const textOf = (c) => c?.conversation || c?.extendedTextMessage?.text || c?.imageMessage?.caption || c?.videoMessage?.caption || c?.documentMessage?.caption || '';
 
-// View-once wrappers must not be normalized into ordinary media.
+// View-once wrapper tespiti (degismedi)
 function isViewOnce(message) {
   if (!message) return false;
   for (const key of ['viewOnceMessage','viewOnceMessageV2','viewOnceMessageV2Extension']) {
@@ -170,18 +170,45 @@ function isViewOnce(message) {
   }
   return false;
 }
+
+// YENI: view-once wrapper'ini acip ic medyayi dondurur
+function unwrapViewOnce(message) {
+  if (!message) return null;
+  for (const key of ['viewOnceMessage','viewOnceMessageV2','viewOnceMessageV2Extension']) {
+    if (message[key]?.message) return message[key].message;
+  }
+  for (const key of ['ephemeralMessage','documentWithCaptionMessage','deviceSentMessage']) {
+    if (message[key]?.message) {
+      const inner = unwrapViewOnce(message[key].message);
+      if (inner) return inner;
+    }
+  }
+  return null;
+}
+
 function parse(m) {
-  if (isViewOnce(m.message)) return null;
-  const c = B.normalizeMessageContent(m.message), jid = m.key.remoteJid;
+  let raw = m.message;
+  let viewOnce = false;
+
+  // YENI: view-once ise wrapper'i ac, normal medya gibi isle
+  if (isViewOnce(raw)) {
+    const inner = unwrapViewOnce(raw);
+    if (!inner) return null;
+    raw = inner;
+    viewOnce = true;
+  }
+
+  const c = B.normalizeMessageContent(raw), jid = m.key.remoteJid;
   if (!c || c.protocolMessage || !jid) return null;
   const type = KINDS.find((t) => c[t + 'Message']) || 'text', text = textOf(c);
   if (type === 'text' && !text) return null;
   const pn = m.key.remoteJidAlt || m.key.senderPn;
   if (!jid.endsWith('@g.us') && jid !== 'status@broadcast')
     store.chat(jid, { name: !m.key.fromMe && m.pushName, phone: pn?.endsWith('@s.whatsapp.net') && '+' + pn.split(/[@:]/)[0] });
-const ext = c.extendedTextMessage || {};
+  const ext = c.extendedTextMessage || {};
   const msg = { id: m.key.id, chatJid: jid, fromMe: !!m.key.fromMe, sender: m.pushName || '', author: m.key.participant || '',
     type, text, fileName: c.documentMessage?.fileName || '', mediaPath: null, timestamp: Number(m.messageTimestamp) * 1000,
+    viewOnce,
     ...(jid === 'status@broadcast' && (ext.backgroundArgb || ext.font != null) && { bg: ext.backgroundArgb, font: ext.font }) };
   if (type !== 'text') msg.raw = Buffer.from(B.proto.WebMessageInfo.encode(m).finish()).toString('base64');
   return msg;
@@ -189,8 +216,18 @@ const ext = c.extendedTextMessage || {};
 
 async function fetchMedia(msg) {
   if (!msg?.raw || msg.mediaPath) return;
-  const m = B.proto.WebMessageInfo.decode(Buffer.from(msg.raw, 'base64'));
-  const buf = await B.downloadMediaMessage(m, 'buffer', {}, { logger: pino({ level: 'silent' }), reuploadRequest: sock.updateMediaMessage });
+  let m = B.proto.WebMessageInfo.decode(Buffer.from(msg.raw, 'base64'));
+
+  // YENI: view-once ise wrapper'i ac, downloadMediaMessage'a ic medyayi ver
+  if (isViewOnce(m.message)) {
+    const inner = unwrapViewOnce(m.message);
+    if (inner) m = { ...m, message: inner };
+  }
+
+  const buf = await B.downloadMediaMessage(m, 'buffer', {}, {
+    logger: pino({ level: 'silent' }),
+    reuploadRequest: sock.updateMediaMessage
+  });
   const ext = { image: 'jpg', video: 'mp4', audio: 'ogg', sticker: 'webp' }[msg.type] || (msg.fileName.split('.').pop() || 'bin');
   const name = safe(msg.id) + '.' + safe(ext);
   fs.writeFileSync(path.join(MEDIA, name), buf);
@@ -199,7 +236,7 @@ async function fetchMedia(msg) {
 }
 
 async function onMessage(m) {
-  if (isViewOnce(m.message)) return;
+  // YENI: view-once artik atlanmiyor, normal mesaj gibi isleniyor
   const p = B.normalizeMessageContent(m.message)?.protocolMessage;
   if (p) {
     const old = store.get(p.key?.id);
@@ -223,7 +260,7 @@ function importHistory(contacts, messages) {
   for (const m of messages) { const x = parse(m); if (x) store.put(x); }
 }
 
-function prune() { // durumlar: 24 saat + 24 saat ek
+function prune() {
   for (const m of store.all()) if (m.chatJid === 'status@broadcast' && Date.now() - m.timestamp > 48 * 3600e3) {
     if (m.mediaPath) fs.rmSync(path.join(MEDIA, path.basename(m.mediaPath)), { force: true });
     store.remove(m.id);
@@ -238,7 +275,12 @@ async function start() {
     B = B || await import('@whiskeysockets/baileys');
     const { state: auth, saveCreds } = await B.useMultiFileAuthState(AUTH);
     const { version } = await (B.fetchLatestWaWebVersion || B.fetchLatestBaileysVersion)();
-    sock = (B.makeWASocket || B.default)({ auth, version, logger: pino({ level: 'silent' }), browser: ['indelibleID', 'Chrome', '1.0'] });
+    sock = (B.makeWASocket || B.default)({
+      auth, version,
+      logger: pino({ level: 'silent' }),
+      // YENI: view-once medya indirme icin Android companion kimligi
+      browser: B.Browsers?.android?.('14') || ['indelibleID', 'Chrome', '1.0']
+    });
     sock.ev.on('creds.update', saveCreds);
     sock.ev.on('connection.update', ({ connection, lastDisconnect, qr }) => {
       if (qr) QRCode.toDataURL(qr, { margin: 2, width: 280 }).then((u) => (qrImage = u)).catch((e) => (lastError = e.message));
@@ -250,7 +292,6 @@ async function start() {
         lastError = lastDisconnect?.error?.message || '';
         const code = lastDisconnect?.error?.output?.statusCode;
         if (code === B.DisconnectReason.loggedOut) fs.rmSync(AUTH, { recursive: true, force: true });
-        // 515: eslestirme sonrasi zorunlu yeniden baslatma, beklemeden baglan
         timer = setTimeout(start, code === B.DisconnectReason.restartRequired ? 0 : 3000);
       }
     });
@@ -275,6 +316,15 @@ async function start() {
     });
     sock.ev.on('messages.upsert', async ({ messages }) => {
       for (const m of messages) await onMessage(m).catch((e) => (lastError = e.message));
+    });
+    // YENI: bazi silme olaylari messages.update ile gelir
+    sock.ev.on('messages.update', async (updates) => {
+      for (const { key, update } of updates) {
+        if (update?.protocolMessage?.type === 0 || update?.message === null) {
+          const old = store.get(update?.protocolMessage?.key?.id || key.id);
+          if (old) { old.deleted = true; old.deletedAt = Date.now(); store.save(); }
+        }
+      }
     });
   } catch (e) { state = 'closed'; lastError = e.message; console.log(e.stack);
     fs.appendFileSync(path.join(DATA, 'log.txt'), 'HATA: ' + e.stack + '\n'); timer = setTimeout(start, 3000); }

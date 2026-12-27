@@ -8,7 +8,13 @@ const chat = (jid, info = {}) => {
   for (const [k, v] of Object.entries(info)) if (v) c[k] = v;
   save(); return c;
 };
-const put = (m) => { db.messages[m.id] = { ...m, ...db.messages[m.id] }; chat(m.chatJid); };
+const put = (m) => {
+  const old = db.messages[m.id];
+  // Eski kayit varsa birlestir: eski alanlar korunur, yeni alanlar eklenir/ezilir
+  db.messages[m.id] = old ? { ...old, ...m } : { ...m };
+  chat(m.chatJid);
+  save();
+};
 const get = (id) => db.messages[id];
 const all = () => Object.values(db.messages);
 const remove = (id) => { delete db.messages[id]; save(); };
