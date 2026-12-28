@@ -10,6 +10,7 @@ const chat = (jid, info = {}) => {
 };
 const put = (m) => {
   const old = db.messages[m.id];
+  // Eski kayit varsa birlestir: eski alanlar korunur, yeni alanlar eklenir/ezilir
   db.messages[m.id] = old ? { ...old, ...m } : { ...m };
   chat(m.chatJid);
   save();
